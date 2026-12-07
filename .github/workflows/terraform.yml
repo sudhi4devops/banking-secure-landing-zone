@@ -1,0 +1,89 @@
+name: terraform
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+defaults:
+  run:
+    working-directory: terraform
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - run: terraform fmt -recursive -check -diff
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+
+  tflint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: terraform-linters/setup-tflint@v4
+      - run: tflint --init --config "$GITHUB_WORKSPACE/.tflint.hcl"
+      - run: tflint --config "$GITHUB_WORKSPACE/.tflint.hcl"
+
+  misconfiguration-scan:
+    name: trivy (fail on HIGH/CRITICAL)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -sSL https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz | tar xz trivy
+          ./trivy config --severity HIGH,CRITICAL --exit-code 1 terraform
+
+  policy:
+    name: bank guardrails (policy as code)
+    uses: sudhi4devops/devsecops-policy-as-code/.github/workflows/policy-gate.yml@main
+    with:
+      terraform-path: terraform
+
+  plan:
+    needs: [validate, tflint, misconfiguration-scan, policy]
+    if: github.event_name == 'pull_request' && vars.AZURE_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    env:
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      ARM_USE_OIDC: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - run: terraform init -input=false
+      - run: terraform plan -input=false -var-file=prod.tfvars -out=tfplan
+
+  apply:
+    needs: [validate, tflint, misconfiguration-scan, policy]
+    if: github.event_name == 'workflow_dispatch' && vars.AZURE_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    environment: prod   # required reviewers = four-eyes approval for every production change
+    env:
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      ARM_USE_OIDC: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - run: terraform init -input=false
+      - run: terraform plan -input=false -var-file=prod.tfvars -out=tfplan
+      - run: terraform apply -input=false tfplan
