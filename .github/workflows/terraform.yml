@@ -32,6 +32,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: terraform-linters/setup-tflint@v6
       - run: tflint --init --config "$GITHUB_WORKSPACE/.tflint.hcl"
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # authenticated plugin download; anonymous API calls get rate-limited
       - run: tflint --config "$GITHUB_WORKSPACE/.tflint.hcl"
 
   misconfiguration-scan:
