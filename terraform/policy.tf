@@ -70,7 +70,7 @@ resource "azurerm_subscription_policy_assignment" "deny_public" {
 
 # PCI DSS 3.5: storage must be encrypted with the bank's own keys, not Microsoft-managed ones.
 # The built-in definition only supports Audit (or Disabled): non-compliant accounts are reported in
-# Defender for Cloud rather than blocked. Creation-time enforcement is the policy-as-code gate in CI.
+# Defender for Cloud and Azure Policy compliance rather than blocked.
 resource "azurerm_subscription_policy_assignment" "storage_cmk" {
   name                 = "storage-cmk"
   display_name         = "Storage accounts must use customer-managed keys (audit)"
