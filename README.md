@@ -30,14 +30,15 @@ flowchart TB
   PE -.private link.- KV & SQL & ST
   KV & FW & SQL --> LAW
   LAW --> ALERT[Alert: key delete or purge → SecOps]
-  POL[[Azure Policy: Allowed locations · PCI DSS v4 · deny public access]] -.governs.- QC
+  POL[[Azure Policy: Allowed locations · PCI DSS v4 · deny public access · storage CMK audit]] -.governs.- QC
 ```
 
 ## Highlights
 
 - **Encryption with keys the bank controls.** RSA-HSM 3072-bit keys in Key Vault **Premium** with an automatic
   rotation policy. Storage and SQL TDE use them through a user-assigned identity that can only *use* keys
-  (Crypto Service Encryption User), never manage them.
+  (Crypto Service Encryption User), never manage them. An Azure Policy assignment audits every storage
+  account in the subscription for customer-managed key encryption.
 - **Zero public exposure.** Key Vault, Storage and SQL have public access disabled and are reachable only
   through **private endpoints** with private DNS. Azure Policy **denies** anyone re-enabling public access.
 - **Inspected, allow-listed egress.** The CDE's default route points at Azure Firewall **Premium** (IDPS and
